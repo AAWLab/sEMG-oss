@@ -18,6 +18,7 @@ This repository is for education, research prototyping, electronics development,
 | --- | --- | --- | --- |
 | [`arduino-analog-teleplot`](examples/arduino-analog-teleplot/) | Arduino Uno/Nano/Mega compatible boards | `>emg:512` | First analog-output test |
 | [`esp32-analog-teleplot`](examples/esp32-analog-teleplot/) | ESP32 development boards | `>emg:2048` and `>emg_v:1.650` | Quick ESP32 validation |
+| [`esp32-emg2-serial-monitor`](examples/esp32-emg2-serial-monitor/) | ESP32 development boards | Binary `EMG2` packets | AAW web serial monitor |
 
 ## Python SDK
 
