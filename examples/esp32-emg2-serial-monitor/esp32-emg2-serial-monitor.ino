@@ -18,10 +18,11 @@
 #define SEMG_FLEX_BATCH_SAMPLES 50
 
 static const uint32_t EMG_PACKET_MAGIC = 0x32474d45; // "EMG2" little-endian.
-static const uint8_t EMG_PACKET_VERSION = 1;
+static const uint8_t EMG_PACKET_VERSION = 2;
 static const uint8_t EMG_PACKET_DATA = 4;
 static const uint8_t EMG_CHANNEL_COUNT = 1;
 static const uint16_t EMG_DATA_FLAG_SAMPLE_MILLIVOLTS = 1 << 0;
+static const uint32_t EMG_PACKET_UNSYNCED_DONGLE_US = 0xFFFFFF;
 
 struct __attribute__((packed)) EmgDataPacket {
   uint32_t magic;
@@ -35,6 +36,7 @@ struct __attribute__((packed)) EmgDataPacket {
   uint16_t sampleCount;
   uint16_t sampleRateHz;
   uint16_t flags;
+  uint8_t dongleUs[3];
   int16_t samples[SEMG_FLEX_BATCH_SAMPLES * EMG_CHANNEL_COUNT];
 };
 
@@ -65,6 +67,11 @@ static void sendBatch() {
     batchIndex,
     SEMG_FLEX_SAMPLE_RATE_HZ,
     EMG_DATA_FLAG_SAMPLE_MILLIVOLTS,
+    {
+      static_cast<uint8_t>(EMG_PACKET_UNSYNCED_DONGLE_US & 0xFF),
+      static_cast<uint8_t>((EMG_PACKET_UNSYNCED_DONGLE_US >> 8) & 0xFF),
+      static_cast<uint8_t>((EMG_PACKET_UNSYNCED_DONGLE_US >> 16) & 0xFF),
+    },
     {0},
   };
 
@@ -82,7 +89,7 @@ void setup() {
   analogSetPinAttenuation(SEMG_FLEX_ADC_PIN, ADC_11db);
   nextSampleAtUs = micros();
 
-  Serial.printf("AAW sEMG Flex ESP32 EMG2 demo adc=GPIO%d fs=%d\n", SEMG_FLEX_ADC_PIN, SEMG_FLEX_SAMPLE_RATE_HZ);
+  Serial.printf("AAW sEMG Flex ESP32 EMG2 v2 demo adc=GPIO%d fs=%d\n", SEMG_FLEX_ADC_PIN, SEMG_FLEX_SAMPLE_RATE_HZ);
 }
 
 void loop() {

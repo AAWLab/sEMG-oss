@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minimal EMG2 Decoder</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:24px;line-height:1.45}
+button{padding:8px 12px;margin-right:8px}
+pre{background:#111;color:#eee;padding:12px;border-radius:8px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Minimal EMG2 Decoder</h1>
+<button id="connect">Connect Serial</button>
+<button id="disconnect" disabled>Disconnect</button>
+<pre id="log">Waiting...</pre>
+
+<script>
+const BAUD_RATE = 921600;
+const MAGIC = 0x32474d45; // "EMG2" little-endian.
+const VERSION = 2;
+const TYPE_DATA = 4;
+const TYPE_BATTERY = 5;
+const DATA_HEADER_LEN = 29;
+const BATTERY_LEN = 28;
+const MAX_SAMPLE_COUNT = 100;
+
+let port = null;
+let reader = null;
+let keepReading = false;
+let rxBuf = new Uint8Array(0);
+let packets = 0;
+let samplesTotal = 0;
+let drops = 0;
+const textDecoder = new TextDecoder();
+
+function log(line){
+  document.getElementById('log').textContent = line;
+}
+
+function appendBytes(chunk){
+  const merged = new Uint8Array(rxBuf.length + chunk.length);
+  merged.set(rxBuf, 0);
+  merged.set(chunk, rxBuf.length);
+  rxBuf = merged.length > 65536 ? merged.slice(merged.length - 65536) : merged;
+}
+
+function readU16(b, o){ return b[o] | (b[o + 1] << 8); }
+function readU32(b, o){ return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+function readI16(b, o){
+  const v = readU16(b, o);
+  return v & 0x8000 ? v - 0x10000 : v;
+}
+
+function findMagic(buf){
+  for(let i = 0; i <= buf.length - 4; i++){
+    if(readU32(buf, i) === MAGIC) return i;
+  }
+  return -1;
+}
+
+function consumeText(length){
+  if(length <= 0) return;
+  const text = textDecoder.decode(rxBuf.slice(0, length)).trim();
+  if(text) log('status: ' + text);
+}
+
+function handleDataPacket(packet, meta){
+  const valuesMv = [];
+  for(let i = 0; i < meta.sampleCount; i++){
+    valuesMv.push(readI16(packet, DATA_HEADER_LEN + i * 2));
+  }
+  packets++;
+  samplesTotal += meta.sampleCount;
+
+  const first = valuesMv[0];
+  const last = valuesMv[valuesMv.length - 1];
+  const dongleText = meta.dongleUs === null ? 'unsynced' : meta.dongleUs + 'us';
+  log(
+    'data packet\n' +
+    'device=' + meta.deviceId + ' seq=' + meta.sequence + ' fs=' + meta.sampleRateHz + 'Hz samples=' + meta.sampleCount + '\n' +
+    'firstSampleIndex=' + meta.firstSampleIndex + ' dongleUs=' + dongleText + '\n' +
+    'first=' + first + 'mV last=' + last + 'mV\n' +
+    'totals: packets=' + packets + ' samples=' + samplesTotal + ' drops=' + drops
+  );
+}
+
+function handleBatteryPacket(packet){
+  const deviceId = packet[6];
+  const batteryPercent = packet[7];
+  const sequence = readU32(packet, 12);
+  const raw = readU16(packet, 20);
+  const adcMv = readU16(packet, 22);
+  const batteryMv = readU16(packet, 24);
+  const powerMode = packet[26];
+  const powerFlags = packet[27];
+  log(
+    'battery packet\n' +
+    'device=' + deviceId + ' seq=' + sequence + ' battery=' + batteryPercent + '% ' + batteryMv + 'mV\n' +
+    'raw=' + raw + ' adc=' + adcMv + 'mV powerMode=' + powerMode + ' powerFlags=' + powerFlags
+  );
+}
+
+function parseBuffer(){
+  while(rxBuf.length >= 4){
+    const start = findMagic(rxBuf);
+    if(start < 0){
+      const keep = Math.min(3, rxBuf.length);
+      consumeText(rxBuf.length - keep);
+      rxBuf = rxBuf.slice(rxBuf.length - keep);
+      return;
+    }
+    if(start > 0){
+      consumeText(start);
+      rxBuf = rxBuf.slice(start);
+    }
+    if(rxBuf.length < 6) return;
+
+    const version = rxBuf[4];
+    const type = rxBuf[5];
+    if(version !== VERSION){
+      rxBuf = rxBuf.slice(1);
+      drops++;
+      continue;
+    }
+
+    if(type === TYPE_BATTERY){
+      if(rxBuf.length < BATTERY_LEN) return;
+      const packet = rxBuf.slice(0, BATTERY_LEN);
+      rxBuf = rxBuf.slice(BATTERY_LEN);
+      handleBatteryPacket(packet);
+      continue;
+    }
+
+    if(type !== TYPE_DATA){
+      rxBuf = rxBuf.slice(1);
+      drops++;
+      continue;
+    }
+    if(rxBuf.length < DATA_HEADER_LEN) return;
+
+    const meta = {
+      deviceId: rxBuf[6],
+      channelCount: rxBuf[7],
+      networkId: readU32(rxBuf, 8),
+      sequence: readU32(rxBuf, 12),
+      firstSampleIndex: readU32(rxBuf, 16),
+      sampleCount: readU16(rxBuf, 20),
+      sampleRateHz: readU16(rxBuf, 22),
+      flags: readU16(rxBuf, 24),
+      dongleUs: rxBuf[26] | (rxBuf[27] << 8) | (rxBuf[28] << 16),
+    };
+    if(meta.dongleUs === 0xFFFFFF) meta.dongleUs = null;
+
+    if(meta.channelCount !== 1 || meta.sampleCount < 1 || meta.sampleCount > MAX_SAMPLE_COUNT || meta.sampleRateHz < 1){
+      rxBuf = rxBuf.slice(1);
+      drops++;
+      continue;
+    }
+
+    const packetLen = DATA_HEADER_LEN + meta.sampleCount * meta.channelCount * 2;
+    if(rxBuf.length < packetLen) return;
+    const packet = rxBuf.slice(0, packetLen);
+    rxBuf = rxBuf.slice(packetLen);
+    handleDataPacket(packet, meta);
+  }
+}
+
+async function readLoop(){
+  reader = port.readable.getReader();
+  try {
+    while(keepReading){
+      const result = await reader.read();
+      if(result.done) break;
+      if(result.value && result.value.length){
+        appendBytes(result.value);
+        parseBuffer();
+      }
+    }
+  } finally {
+    reader.releaseLock();
+    reader = null;
+  }
+}
+
+document.getElementById('connect').onclick = async function(){
+  if(!('serial' in navigator)){
+    log('Web Serial is not supported. Use Chrome or Edge on HTTPS or localhost.');
+    return;
+  }
+  port = await navigator.serial.requestPort();
+  await port.open({ baudRate: BAUD_RATE, bufferSize: 65536 });
+  keepReading = true;
+  rxBuf = new Uint8Array(0);
+  document.getElementById('connect').disabled = true;
+  document.getElementById('disconnect').disabled = false;
+  log('connected @ ' + BAUD_RATE);
+  readLoop().catch(function(err){ log('read error: ' + err.message); });
+};
+
+document.getElementById('disconnect').onclick = async function(){
+  keepReading = false;
+  if(reader) await reader.cancel().catch(function(){});
+  if(port) await port.close().catch(function(){});
+  port = null;
+  document.getElementById('connect').disabled = false;
+  document.getElementById('disconnect').disabled = true;
+  log('disconnected');
+};
+</script>
+</body>
+</html>
