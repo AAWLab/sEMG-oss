@@ -49,6 +49,8 @@ Open the AAW web serial monitor, connect to the ESP32 serial port, and select th
 
 For a minimal Web Serial decoder, see [`../decoder-web/minimal.html`](../decoder-web/minimal.html).
 
+Battery packets are optional. This wired ESP32 example only sends data packets.
+
 ## Notes
 
 - ESP32 internal ADC is convenient for quick validation but not precision instrumentation.

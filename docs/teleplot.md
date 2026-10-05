@@ -1,6 +1,8 @@
 # Teleplot
 
-Teleplot is a simple serial plotting tool. The examples in this repository print Teleplot-compatible lines.
+Teleplot is a simple serial plotting tool. The analog examples in this repository print Teleplot-compatible lines.
+
+The `esp32-emg2-serial-monitor` example uses binary `EMG2` packets instead of Teleplot text lines.
 
 ## Basic Format
 
@@ -24,7 +26,7 @@ This value is only a quick estimate. ESP32 internal ADC behavior varies by chip,
 
 ## Serial Settings
 
-The examples use:
+The Teleplot examples use:
 
 ```text
 115200 baud
