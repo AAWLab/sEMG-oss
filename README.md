@@ -22,6 +22,7 @@ This repository is for education, research prototyping, electronics development,
 | [`esp32-emg2-serial-monitor`](examples/esp32-emg2-serial-monitor/) | ESP32 development boards | Binary `EMG2` v2 packets | AAW web serial monitor |
 | [`stm32f103-emg`](examples/stm32f103-emg/) | STM32F103 boards | Teleplot text or binary `EMG2` packets | Minimal STM32 ADC + DMA example |
 | [`decoder-web`](examples/decoder-web/) | Browser with Web Serial | Decoded `EMG2` v2 packets | Reference decoder |
+| [`aawlab-dongle-python`](examples/aawlab-dongle-python/) | Python on desktop/laptop | USB serial or BLE NUS | Standalone AAWLAB-DONGLE readers |
 
 ## Python SDK
 
@@ -45,6 +46,40 @@ aaw-emg record --port /dev/tty.usbmodemXXX --duration 30 --csv trial.csv
 ```
 
 See [`docs/python-sdk.md`](docs/python-sdk.md).
+
+## Wireless Dongle Notes
+
+The AAWLAB-DONGLE receives wireless Edge nodes and exposes the data in two ways:
+
+- USB serial at `115200` baud: mixed human-readable `STAT` logs plus raw binary
+  `EMG2` v2 DATA/BATTERY packets. This is best for full-rate research capture.
+- Bluetooth LE NUS (`AAWLAB-DONGLE`): compact envelope notifications containing
+  `device_id`, `sequence`, RMS mV, and peak mV, plus stats and battery updates.
+  This is best for live dashboards and mobile apps.
+
+See [`examples/aawlab-dongle-python/`](examples/aawlab-dongle-python/) for
+standalone Python readers. These examples do not require the unfinished Python
+SDK package to be installed.
+
+For the cleanest EMG signal, measure the muscle output as `signal - VREF` rather
+than using `signal` alone. VREF is the module's mid-supply reference; subtracting
+it removes slow common-mode drift and makes the waveform centered around zero.
+Keep the sensor and ADC battery-powered or otherwise isolated for human-connected
+experiments.
+
+Typical post-processing for raw EMG includes:
+
+- DC removal or high-pass filtering around `10-20 Hz`.
+- A mains notch at `50 Hz` or `60 Hz` depending on your country. Use `50 Hz` in
+  most of Europe/Asia, `60 Hz` in North America and some other regions.
+- Full-wave rectification and a low-pass envelope (`3-10 Hz`) when you want
+  muscle activation intensity rather than the raw waveform.
+- Optional additional notch harmonics (`100/150 Hz` or `120/180 Hz`) if your lab
+  environment has strong lighting or power-supply interference.
+
+Start by checking the raw waveform first. If it is clipping, has a large sawtooth,
+or changes when a LED dimmer/power adapter moves, fix the analog setup before
+adding more software filters.
 
 ## Quick Start
 
