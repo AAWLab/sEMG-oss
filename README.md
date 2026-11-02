@@ -12,6 +12,7 @@ This repository is for education, research prototyping, electronics development,
 - Minimal Web Serial decoder for binary `EMG2` packets.
 - Wiring, electrode placement, and safety notes.
 - Simple text and binary serial output examples that are easy to inspect and modify.
+- 3D model archives for the sEMG flex and wireless hardware.
 
 ## Examples
 
@@ -106,6 +107,15 @@ ESP32 example also prints an estimated voltage:
 ```
 
 See [`docs/teleplot.md`](docs/teleplot.md).
+
+## 3D Models
+
+The [`models/`](models/) directory contains zipped OBJ model assets:
+
+- `sEMG-flex-v005.zip` includes `bottom.obj` and its material file.
+- `sEMG-wireless-v0.1.4.zip` includes `top-board.obj` and its material file.
+
+Unzip the archives before importing the OBJ files into CAD, 3D viewing, or rendering tools.
 
 ## Safety
 
