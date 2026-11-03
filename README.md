@@ -24,6 +24,65 @@ This repository is for education, research prototyping, electronics development,
 | [`stm32f103-emg`](examples/stm32f103-emg/) | STM32F103 boards | Teleplot text or binary `EMG2` packets | Minimal STM32 ADC + DMA example |
 | [`decoder-web`](examples/decoder-web/) | Browser with Web Serial | Decoded `EMG2` v2 packets | Reference decoder |
 | [`aawlab-dongle-python`](examples/aawlab-dongle-python/) | Python on desktop/laptop | USB serial or BLE NUS | Standalone AAWLAB-DONGLE readers |
+| [`emg-keyboard-bridge`](examples/emg-keyboard-bridge/) | Linux desktop + ESP32 serial | Keyboard key such as `Space` | EMG-controlled games and accessibility |
+
+## Play Chrome Dino with EMG
+
+The [`emg-keyboard-bridge`](examples/emg-keyboard-bridge/) example turns a muscle
+contraction into a real keyboard key, so it can control existing games without
+writing a custom game. Chrome's offline Dino runner is a quick end-to-end demo:
+contract your muscle to jump.
+
+Requirements: Linux, Python 3.12+, [`uv`](https://docs.astral.sh/uv/), an AAW EMG
+board streaming `EMG2` packets over USB serial, and either `xdotool` (X11) or
+`ydotool` (Wayland):
+
+```bash
+sudo apt install xdotool   # X11, easiest
+# or
+sudo apt install ydotool   # Wayland or system-level input injection
+```
+
+Steps:
+
+```bash
+git clone https://github.com/AAWLab/sEMG-oss.git
+cd sEMG-oss/examples/emg-keyboard-bridge
+
+# 1. Find your serial port. ESP32 boards usually show up as /dev/ttyUSB0 or /dev/ttyACM0.
+uv run emg-keyboard-bridge --list-ports
+
+# 2. Start the bridge. It sends Space when the muscle activates.
+uv run emg-keyboard-bridge --port /dev/ttyUSB0 --key space
+```
+
+3. Keep the muscle relaxed during the 2 second baseline calibration.
+4. Open Chrome and go to `chrome://dino` (or disconnect the network).
+5. Click the game window to focus it, then contract the muscle to jump. Press
+   `Space` on the keyboard to start or restart the run.
+
+If triggering is too hard or too easy, adjust the thresholds. Lower values make
+it more sensitive:
+
+```bash
+uv run emg-keyboard-bridge --port /dev/ttyUSB0 --key space --trigger-mv 160 --release-mv 80
+```
+
+Use `--dry-run` first to watch activation values without sending keys:
+
+```bash
+uv run emg-keyboard-bridge --port /dev/ttyUSB0 --dry-run
+```
+
+Notes:
+
+- Only one program can open the serial port at a time. Close the AAW web serial
+  monitor before starting the bridge.
+- On X11, `xdotool` usually works without root. On Wayland, `ydotool` needs access
+  to `/dev/uinput` or a running `ydotoold` daemon.
+- The backend sends the key to the focused window. Focus the game before testing.
+- Use a battery-powered or otherwise isolated sensor supply for human-connected
+  experiments.
 
 ## Python SDK
 

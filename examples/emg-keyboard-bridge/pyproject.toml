@@ -1,0 +1,19 @@
+[project]
+name = "emg-keyboard-bridge"
+version = "0.1.0"
+description = "Bridge AAW EMG serial packets to Linux keyboard events"
+readme = "README.md"
+authors = [
+    { name = "hendy", email = "wanghsinche@zju.edu.cn" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pyserial>=3.5",
+]
+
+[project.scripts]
+emg-keyboard-bridge = "emg_keyboard_bridge:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
