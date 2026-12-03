@@ -6,11 +6,13 @@ Use this as reference code when implementing your own Web Serial monitor or when
 
 ## Files
 
-- [`minimal.html`](minimal.html): standalone Web Serial page that connects at `921600` baud, decodes data and battery packets, and prints the latest packet fields.
+- [`minimal.html`](minimal.html): standalone Web Serial page with selectable `921600` / `115200` baud, decodes data and battery packets, and prints the latest packet fields.
 
 ## Running
 
-Web Serial requires Chrome or Edge on HTTPS or `localhost`. From the repository root, serve the files locally, then open the page in the browser:
+Web Serial requires Chrome or Edge on HTTPS or `localhost`. Use `921600` baud for [`../esp32-emg2-serial-monitor/`](../esp32-emg2-serial-monitor/) and `115200` baud for the AAW sEMG Wireless USB serial path.
+
+From the repository root, serve the files locally, then open the page in the browser:
 
 ```bash
 python3 -m http.server 8000

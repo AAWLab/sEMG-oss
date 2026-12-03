@@ -1,6 +1,6 @@
 # Python SDK
 
-`aawlab-emg` is a Python SDK and command-line tool for reading AAW Lab sEMG wireless dongle data.
+`aawlab-emg` is a Python SDK and command-line tool for reading AAW sEMG Wireless USB serial data.
 
 This SDK is for education, research prototyping, electronics development, and non-diagnostic experiments. It is not a medical device tool.
 

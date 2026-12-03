@@ -6,18 +6,21 @@
 <title>Minimal EMG2 Decoder</title>
 <style>
 body{font-family:system-ui,sans-serif;margin:24px;line-height:1.45}
-button{padding:8px 12px;margin-right:8px}
+button,select{padding:8px 12px;margin-right:8px}
 pre{background:#111;color:#eee;padding:12px;border-radius:8px;white-space:pre-wrap}
+.note{color:#555}
 </style>
 </head>
 <body>
 <h1>Minimal EMG2 Decoder</h1>
+<p class="note">Use 921600 for the ESP32 EMG2 example. Use 115200 for the AAW sEMG Wireless USB serial path.</p>
+<label>Baud <select id="baud"><option value="921600" selected>921600</option><option value="115200">115200</option></select></label>
 <button id="connect">Connect Serial</button>
 <button id="disconnect" disabled>Disconnect</button>
 <pre id="log">Waiting...</pre>
 
 <script>
-const BAUD_RATE = 921600;
+const MAGIC_BYTES = [0x45, 0x4D, 0x47, 0x32]; // "EMG2".
 const MAGIC = 0x32474d45; // "EMG2" little-endian.
 const VERSION = 2;
 const TYPE_DATA = 4;
@@ -66,6 +69,18 @@ function consumeText(length){
   if(text) log('status: ' + text);
 }
 
+function magicPrefixSuffixLen(buf){
+  const maxKeep = Math.min(MAGIC_BYTES.length - 1, buf.length);
+  for(let keep = maxKeep; keep > 0; keep--){
+    let ok = true;
+    for(let i = 0; i < keep; i++){
+      if(buf[buf.length - keep + i] !== MAGIC_BYTES[i]){ ok = false; break; }
+    }
+    if(ok) return keep;
+  }
+  return 0;
+}
+
 function handleDataPacket(packet, meta){
   const valuesMv = [];
   for(let i = 0; i < meta.sampleCount; i++){
@@ -106,7 +121,7 @@ function parseBuffer(){
   while(rxBuf.length >= 4){
     const start = findMagic(rxBuf);
     if(start < 0){
-      const keep = Math.min(3, rxBuf.length);
+      const keep = magicPrefixSuffixLen(rxBuf);
       consumeText(rxBuf.length - keep);
       rxBuf = rxBuf.slice(rxBuf.length - keep);
       return;
@@ -189,13 +204,15 @@ document.getElementById('connect').onclick = async function(){
     log('Web Serial is not supported. Use Chrome or Edge on HTTPS or localhost.');
     return;
   }
+  const baudRate = Number(document.getElementById('baud').value) || 921600;
   port = await navigator.serial.requestPort();
-  await port.open({ baudRate: BAUD_RATE, bufferSize: 65536 });
+  await port.open({ baudRate, bufferSize: 65536 });
   keepReading = true;
   rxBuf = new Uint8Array(0);
   document.getElementById('connect').disabled = true;
   document.getElementById('disconnect').disabled = false;
-  log('connected @ ' + BAUD_RATE);
+  document.getElementById('baud').disabled = true;
+  log('connected @ ' + baudRate);
   readLoop().catch(function(err){ log('read error: ' + err.message); });
 };
 
@@ -205,6 +222,7 @@ document.getElementById('disconnect').onclick = async function(){
   if(port) await port.close().catch(function(){});
   port = null;
   document.getElementById('connect').disabled = false;
+  document.getElementById('baud').disabled = false;
   document.getElementById('disconnect').disabled = true;
   log('disconnected');
 };

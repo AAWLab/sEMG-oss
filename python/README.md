@@ -1,6 +1,6 @@
 # aawlab-emg Python SDK
 
-Python SDK and command-line tools for reading AAW Lab sEMG wireless dongle streams.
+Python SDK and command-line tools for reading AAW sEMG Wireless USB serial streams.
 
 This package is for education, research prototyping, electronics development, and non-diagnostic experiments. It is not for medical diagnosis, treatment, vital-sign monitoring, or safety-critical control.
 

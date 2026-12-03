@@ -1,6 +1,6 @@
 # STM32F103 EMG Example
 
-Minimal STM32F103 example for reading the AAW Lab sEMG Flex analog `S` signal and optional `R` reference with ADC + DMA.
+Minimal STM32F103 example for reading the AAW sEMG Flex analog `S` signal and optional `R` reference with ADC + DMA.
 
 ## Wiring
 

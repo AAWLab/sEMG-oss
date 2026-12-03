@@ -1,11 +1,11 @@
-# AAWLAB-DONGLE Python Examples
+# AAW sEMG Wireless Python Examples
 
-Standalone readers for the current AAWLAB-DONGLE firmware. No SDK install is
+Standalone readers for the current **AAW sEMG Wireless** dongle firmware. No SDK install is
 required. Chinese version: [README.zh-CN.md](README.zh-CN.md).
 
 ## USB Serial
 
-Full-rate path: text `STAT` logs plus raw binary `EMG2` v2 DATA/BATTERY packets
+AAW sEMG Wireless full-rate path: text `STAT` logs plus raw binary `EMG2` v2 DATA/BATTERY packets
 at `115200` baud.
 
 ```bash
@@ -68,7 +68,7 @@ typedef struct __attribute__((packed)) {
 
 ## Bluetooth LE
 
-Low-bandwidth live path: the dongle advertises as `AAWLAB-DONGLE` and uses
+AAW sEMG Wireless dongle low-bandwidth live path: the dongle advertises as `AAWLAB-DONGLE` and uses
 Nordic UART Service (NUS).
 
 ```bash

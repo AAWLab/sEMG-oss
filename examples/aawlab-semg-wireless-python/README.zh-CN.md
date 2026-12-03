@@ -1,10 +1,10 @@
-# AAWLAB-DONGLE Python 示例
+# AAW sEMG Wireless Python 示例
 
-当前 AAWLAB-DONGLE 固件的独立读取示例，不需要安装未完成的 Python SDK。
+当前 **AAW sEMG Wireless** dongle 固件的独立读取示例，不需要安装未完成的 Python SDK。
 
 ## USB 串口
 
-全量数据通道：`115200` 波特率，里面混有文本 `STAT` 日志和二进制
+AAW sEMG Wireless 全量数据通道：`115200` 波特率，里面混有文本 `STAT` 日志和二进制
 `EMG2` v2 DATA/BATTERY 包。
 
 ```bash
@@ -66,7 +66,7 @@ typedef struct __attribute__((packed)) {
 
 ## 蓝牙 BLE
 
-低带宽实时通道：dongle 广播名是 `AAWLAB-DONGLE`，使用 Nordic UART Service (NUS)。
+AAW sEMG Wireless dongle 低带宽实时通道：dongle 广播名是 `AAWLAB-DONGLE`，使用 Nordic UART Service (NUS)。
 
 ```bash
 python -m pip install bleak

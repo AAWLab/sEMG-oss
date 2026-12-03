@@ -1,6 +1,6 @@
 # ESP32 EMG2 Serial Monitor Example
 
-This example reads an AAW Lab sEMG Flex analog output with a classic ESP32 ADC pin and streams binary `EMG2` v2 packets for the AAW web serial monitor.
+This example reads an AAW sEMG Flex analog output with a classic ESP32 ADC pin and streams binary `EMG2` v2 packets for the AAW web serial monitor.
 
 Use this when you want the browser console to show a live waveform instead of Teleplot text output.
 

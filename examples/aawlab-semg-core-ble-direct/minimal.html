@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AAW sEMG Core BLE Direct Minimal Decoder</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:24px;line-height:1.45;max-width:980px}
+button{padding:8px 12px;margin:0 8px 8px 0}
+button:disabled{opacity:.5}
+pre{background:#111;color:#eee;padding:12px;border-radius:8px;white-space:pre-wrap;min-height:260px}
+.note{color:#555}
+.ok{color:#096}.bad{color:#b00}
+</style>
+</head>
+<body>
+<h1>AAW sEMG Core BLE Direct Minimal Decoder</h1>
+<p class="note">This example is for <strong>AAW sEMG Core</strong> BLE Direct devices. The current reference firmware advertises as <code>AAWLab sEMG</code>.</p>
+<button id="connect">Connect AAW sEMG Core</button>
+<button id="status" disabled>Request Status</button>
+<button id="disconnect" disabled>Disconnect</button>
+<pre id="log">Waiting...</pre>
+
+<script>
+const SERVICE_UUID = '9f9a0001-2e8f-4b70-9f5d-7c4d1c000001';
+const DATA_UUID = '9f9a0002-2e8f-4b70-9f5d-7c4d1c000001';
+const CTRL_UUID = '9f9a0003-2e8f-4b70-9f5d-7c4d1c000001';
+
+const MAGIC = 0xE3C3;
+const PKT_RAW = 0x10;
+const PKT_IMU = 0x11;
+const PKT_STATUS = 0x12;
+const HEADER_LEN = 20;
+const IMU_SAMPLE_LEN = 14;
+const STATUS_LEN = 30;
+const FLAG_REAL_IMU = 1 << 0;
+const FLAG_CHARGING = 1 << 1;
+const FLAG_ANALOG_OK = 1 << 2;
+const FLAG_SAMPLE_MV = 1 << 3;
+const ACCEL_G_PER_LSB = 0.000122;
+const GYRO_DPS_PER_LSB = 0.01750;
+
+let device = null;
+let server = null;
+let dataChar = null;
+let ctrlChar = null;
+let totals = { rawPackets: 0, rawSamples: 0, imuPackets: 0, imuSamples: 0, statusPackets: 0, parseDrops: 0 };
+let latest = { raw: null, imu: null, status: null, lines: [] };
+
+function $(id){ return document.getElementById(id); }
+function readU16(dv, o){ return dv.getUint16(o, true); }
+function readI16(dv, o){ return dv.getInt16(o, true); }
+function readU32(dv, o){ return dv.getUint32(o, true); }
+function nowText(){ return new Date().toLocaleTimeString(); }
+
+function flagText(flags){
+  const out = [];
+  if(flags & FLAG_REAL_IMU) out.push('real_imu');
+  if(flags & FLAG_CHARGING) out.push('charging');
+  if(flags & FLAG_ANALOG_OK) out.push('analog_ok');
+  if(flags & FLAG_SAMPLE_MV) out.push('sample_mV');
+  return out.length ? out.join('|') : 'none';
+}
+
+function pushLine(line){
+  latest.lines.push(nowText() + ' ' + line);
+  if(latest.lines.length > 14) latest.lines.shift();
+  render();
+}
+
+function render(){
+  const parts = [];
+  parts.push('Connection: ' + (device && device.gatt && device.gatt.connected ? 'connected to ' + (device.name || device.id) : 'disconnected'));
+  parts.push('Totals: rawPackets=' + totals.rawPackets + ' rawSamples=' + totals.rawSamples + ' imuPackets=' + totals.imuPackets + ' imuSamples=' + totals.imuSamples + ' statusPackets=' + totals.statusPackets + ' parseDrops=' + totals.parseDrops);
+  parts.push('');
+  parts.push('Latest RAW:');
+  parts.push(latest.raw ? JSON.stringify(latest.raw, null, 2) : '  --');
+  parts.push('');
+  parts.push('Latest IMU:');
+  parts.push(latest.imu ? JSON.stringify(latest.imu, null, 2) : '  --');
+  parts.push('');
+  parts.push('Latest STATUS:');
+  parts.push(latest.status ? JSON.stringify(latest.status, null, 2) : '  --');
+  parts.push('');
+  parts.push('Log:');
+  parts.push(latest.lines.join('\n') || '  --');
+  $('log').textContent = parts.join('\n');
+}
+
+function rms(values){
+  if(!values.length) return 0;
+  let mean = 0;
+  for(const v of values) mean += v;
+  mean /= values.length;
+  let sumSq = 0;
+  for(const v of values){ const d = v - mean; sumSq += d * d; }
+  return Math.sqrt(sumSq / values.length);
+}
+
+function handleRaw(dv){
+  const flags = dv.getUint8(3);
+  const seq = readU32(dv, 4);
+  const firstSampleIndex = readU32(dv, 8);
+  const startUs = readU32(dv, 12);
+  const sampleRateHz = readU16(dv, 16);
+  const sampleCount = dv.getUint8(18);
+  const deviceId = dv.getUint8(19);
+  const len = HEADER_LEN + sampleCount * 2;
+  if(sampleCount < 1 || dv.byteLength < len){ totals.parseDrops++; return; }
+
+  const samplesMv = [];
+  for(let i = 0; i < sampleCount; i++) samplesMv.push(readI16(dv, HEADER_LEN + i * 2));
+  totals.rawPackets++;
+  totals.rawSamples += sampleCount;
+  latest.raw = {
+    deviceId,
+    sequence: seq,
+    firstSampleIndex,
+    startUs,
+    sampleRateHz,
+    sampleCount,
+    flags: flagText(flags),
+    minMv: Math.min(...samplesMv),
+    maxMv: Math.max(...samplesMv),
+    rmsMv: Number(rms(samplesMv).toFixed(2)),
+    first8Mv: samplesMv.slice(0, 8),
+  };
+  render();
+}
+
+function handleImu(dv){
+  const flags = dv.getUint8(3);
+  const seq = readU32(dv, 4);
+  const firstSampleIndex = readU32(dv, 8);
+  const startUs = readU32(dv, 12);
+  const sampleRateHz = readU16(dv, 16);
+  const sampleCount = dv.getUint8(18);
+  const deviceId = dv.getUint8(19);
+  const len = HEADER_LEN + sampleCount * IMU_SAMPLE_LEN;
+  if(sampleCount < 1 || dv.byteLength < len){ totals.parseDrops++; return; }
+
+  let sample = null;
+  for(let i = 0; i < sampleCount; i++){
+    const off = HEADER_LEN + i * IMU_SAMPLE_LEN;
+    sample = {
+      gxDps: Number((readI16(dv, off) * GYRO_DPS_PER_LSB).toFixed(2)),
+      gyDps: Number((readI16(dv, off + 2) * GYRO_DPS_PER_LSB).toFixed(2)),
+      gzDps: Number((readI16(dv, off + 4) * GYRO_DPS_PER_LSB).toFixed(2)),
+      axG: Number((readI16(dv, off + 6) * ACCEL_G_PER_LSB).toFixed(4)),
+      ayG: Number((readI16(dv, off + 8) * ACCEL_G_PER_LSB).toFixed(4)),
+      azG: Number((readI16(dv, off + 10) * ACCEL_G_PER_LSB).toFixed(4)),
+      status: dv.getUint8(off + 12),
+      reserved: dv.getUint8(off + 13),
+    };
+  }
+  totals.imuPackets++;
+  totals.imuSamples += sampleCount;
+  latest.imu = {
+    deviceId,
+    sequence: seq,
+    firstSampleIndex,
+    startUs,
+    sampleRateHz,
+    sampleCount,
+    flags: flagText(flags),
+    latestSample: sample,
+  };
+  render();
+}
+
+function handleStatus(dv){
+  if(dv.byteLength < STATUS_LEN){ totals.parseDrops++; return; }
+  const flags = dv.getUint8(3);
+  totals.statusPackets++;
+  latest.status = {
+    deviceId: dv.getUint8(28),
+    uptimeMs: readU32(dv, 4),
+    rawSeq: readU32(dv, 8),
+    imuSeq: readU32(dv, 12),
+    rawNotifyDrop: readU32(dv, 16),
+    imuNotifyDrop: readU32(dv, 20),
+    batteryMv: readU16(dv, 24),
+    mtu: readU16(dv, 26),
+    flags: flagText(flags),
+  };
+  render();
+}
+
+function onNotify(event){
+  const dv = event.target.value;
+  if(dv.byteLength < HEADER_LEN || readU16(dv, 0) !== MAGIC){
+    totals.parseDrops++;
+    render();
+    return;
+  }
+  const type = dv.getUint8(2);
+  if(type === PKT_RAW) handleRaw(dv);
+  else if(type === PKT_IMU) handleImu(dv);
+  else if(type === PKT_STATUS) handleStatus(dv);
+  else { totals.parseDrops++; render(); }
+}
+
+async function writeCtrl(text){
+  if(!ctrlChar) return;
+  const data = new TextEncoder().encode(text);
+  if(ctrlChar.writeValueWithoutResponse) await ctrlChar.writeValueWithoutResponse(data);
+  else await ctrlChar.writeValue(data);
+}
+
+async function connect(){
+  if(!('bluetooth' in navigator)){
+    pushLine('Web Bluetooth is not supported. Use Chrome or Edge.');
+    return;
+  }
+  if(!window.isSecureContext){
+    pushLine('Web Bluetooth requires HTTPS or localhost.');
+    return;
+  }
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'AAWLab' }],
+      optionalServices: [SERVICE_UUID],
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    pushLine('connecting to ' + (device.name || device.id));
+    server = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    dataChar = await service.getCharacteristic(DATA_UUID);
+    try { ctrlChar = await service.getCharacteristic(CTRL_UUID); } catch(err) { ctrlChar = null; }
+    await dataChar.startNotifications();
+    dataChar.addEventListener('characteristicvaluechanged', onNotify);
+    $('connect').disabled = true;
+    $('status').disabled = !ctrlChar;
+    $('disconnect').disabled = false;
+    pushLine('connected; subscribed to DATA notifications');
+    if(ctrlChar) await writeCtrl('status');
+  } catch(err) {
+    pushLine('connect failed: ' + err.message);
+  }
+}
+
+function onDisconnected(){
+  pushLine('disconnected');
+  dataChar = null;
+  ctrlChar = null;
+  server = null;
+  $('connect').disabled = false;
+  $('status').disabled = true;
+  $('disconnect').disabled = true;
+  render();
+}
+
+async function disconnect(){
+  try {
+    if(dataChar) dataChar.removeEventListener('characteristicvaluechanged', onNotify);
+    if(device && device.gatt.connected) device.gatt.disconnect();
+  } catch(err) {
+    pushLine('disconnect error: ' + err.message);
+  }
+  onDisconnected();
+}
+
+$('connect').onclick = connect;
+$('status').onclick = function(){ writeCtrl('status').then(function(){ pushLine('requested status'); }).catch(function(err){ pushLine('status failed: ' + err.message); }); };
+$('disconnect').onclick = disconnect;
+render();
+</script>
+</body>
+</html>

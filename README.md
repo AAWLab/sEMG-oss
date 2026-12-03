@@ -8,9 +8,9 @@ This repository is for education, research prototyping, electronics development,
 
 - Basic Arduino analog-read example for Teleplot.
 - Basic ESP32 analog-read example for Teleplot.
-- Python SDK and CLI for AAW Lab sEMG wireless dongle streams.
+- Python SDK and CLI for AAW sEMG Wireless USB serial and BLE dongle streams.
 - Minimal Web Serial decoder for binary `EMG2` packets.
-- Wiring, electrode placement, and safety notes.
+- Wiring, electrode placement, protocol, and safety notes.
 - Simple text and binary serial output examples that are easy to inspect and modify.
 - 3D model archives for the sEMG flex and wireless hardware.
 
@@ -23,7 +23,8 @@ This repository is for education, research prototyping, electronics development,
 | [`esp32-emg2-serial-monitor`](examples/esp32-emg2-serial-monitor/) | ESP32 development boards | Binary `EMG2` v2 packets | AAW web serial monitor |
 | [`stm32f103-emg`](examples/stm32f103-emg/) | STM32F103 boards | Teleplot text or binary `EMG2` packets | Minimal STM32 ADC + DMA example |
 | [`decoder-web`](examples/decoder-web/) | Browser with Web Serial | Decoded `EMG2` v2 packets | Reference decoder |
-| [`aawlab-dongle-python`](examples/aawlab-dongle-python/) | Python on desktop/laptop | USB serial or BLE NUS | Standalone AAWLAB-DONGLE readers |
+| [`aawlab-semg-wireless-python`](examples/aawlab-semg-wireless-python/) | Python on desktop/laptop | USB serial or BLE NUS | AAW sEMG Wireless dongle readers |
+| [`aawlab-semg-core-ble-direct`](examples/aawlab-semg-core-ble-direct/) | Web Bluetooth or Python BLE | BLE Direct RAW/IMU/STATUS packets | AAW sEMG Core direct integration |
 | [`emg-keyboard-bridge`](examples/emg-keyboard-bridge/) | Linux desktop + ESP32 serial | Keyboard key such as `Space` | EMG-controlled games and accessibility |
 
 ## Play Chrome Dino with EMG
@@ -107,17 +108,28 @@ aaw-emg record --port /dev/tty.usbmodemXXX --duration 30 --csv trial.csv
 
 See [`docs/python-sdk.md`](docs/python-sdk.md).
 
-## Wireless Dongle Notes
+## Integration Paths
 
-The AAWLAB-DONGLE receives wireless Edge nodes and exposes the data in two ways:
+You can integrate AAW sEMG products at several levels:
+
+- Analog output: read `OUT` with your own ADC using the Arduino, ESP32, or STM32 examples.
+- `EMG2` serial packets: stream binary packets from your MCU and decode them in a browser or Python.
+- AAW sEMG Wireless USB serial / BLE dongle: use the standalone Python examples.
+- AAW sEMG Core BLE Direct: connect from Web Bluetooth and decode RAW/IMU/STATUS packets.
+
+## AAW sEMG Wireless Notes
+
+The AAW sEMG Wireless dongle exposes data in two ways:
 
 - USB serial at `115200` baud: mixed human-readable `STAT` logs plus raw binary
-  `EMG2` v2 DATA/BATTERY packets. This is best for full-rate research capture.
+  `EMG2` v2 DATA/BATTERY packets. This is the AAW sEMG Wireless full-rate
+  capture path.
 - Bluetooth LE NUS (`AAWLAB-DONGLE`): compact envelope notifications containing
   `device_id`, `sequence`, RMS mV, and peak mV, plus stats and battery updates.
-  This is best for live dashboards and mobile apps.
+  This is the AAW sEMG Wireless dongle low-bandwidth live path for dashboards
+  and mobile apps.
 
-See [`examples/aawlab-dongle-python/`](examples/aawlab-dongle-python/) for
+See [`examples/aawlab-semg-wireless-python/`](examples/aawlab-semg-wireless-python/) for
 standalone Python readers. These examples do not require the unfinished Python
 SDK package to be installed.
 
